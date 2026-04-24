@@ -1,0 +1,74 @@
+{
+  "name": "Analysis Sub-Workflow",
+  "nodes": [
+    {
+      "id": "node-trigger",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "parameters": {}
+    },
+    {
+      "id": "node-analysis",
+      "name": "Basic LLM Chain",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1,
+      "position": [500, 300],
+      "parameters": {
+        "prompt": "=You are a senior software engineer. Analyse the following project and provide concise, actionable recommendations.\n\nProject: {{ $json.project_name }}\nLanguage: {{ $json.language }}\nLibraries: {{ $json.libraries }}\nGoals: {{ $json.goals }}\n\nProvide:\n1. Potential risks or issues with the current stack\n2. Missing libraries or tools that would help\n3. A priority order for tackling the goals"
+      }
+    },
+    {
+      "id": "node-ollama",
+      "name": "Ollama Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [500, 480],
+      "parameters": {
+        "model": "qwen2.5:14b",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-return",
+      "name": "Return Analysis",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [750, 300],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-1",
+              "name": "analysis",
+              "value": "={{ $json.text }}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [{ "node": "Basic LLM Chain", "type": "main", "index": 0 }]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [{ "node": "Return Analysis", "type": "main", "index": 0 }]
+      ]
+    },
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        [{ "node": "Basic LLM Chain", "type": "ai_languageModel", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "1"
+}

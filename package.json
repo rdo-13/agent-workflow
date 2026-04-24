@@ -1,0 +1,13 @@
+{
+  "name": "agent-workflow",
+  "version": "1.0.0",
+  "description": "n8n AI agent workflow with local Ollama, SQLite DB and MCP server",
+  "scripts": {
+    "start": "NODE_FUNCTION_ALLOW_BUILTIN=* NODE_FUNCTION_ALLOW_EXTERNAL=* npx n8n",
+    "setup": "node setup-database.js",
+    "mcp": "node mcp-server.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0"
+  }
+}

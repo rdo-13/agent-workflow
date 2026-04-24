@@ -1,0 +1,145 @@
+{
+  "name": "Webhook + AI Agent with DB",
+  "nodes": [
+    {
+      "id": "node-webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-agent",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-read-db",
+      "name": "Read DB",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 300],
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst dbPath = '/Users/rdo/n8n_playground/agent-db.json';\nconst sessionId = $input.first().json.body.sessionId;\n\nconst db = JSON.parse(fs.readFileSync(dbPath, 'utf8'));\n\nconst user = db.users[sessionId] || {};\nconst project = db.projects[sessionId] || {};\nconst history = (db.conversations[sessionId] || []).slice(-10);\n\nconst historyText = history.length\n  ? history.map(h => `${h.role}: ${h.message}`).join('\\n')\n  : 'No previous conversation.';\n\nreturn [{\n  json: {\n    ...($input.first().json),\n    db: { user, project, historyText }\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-agent",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1,
+      "position": [650, 300],
+      "parameters": {
+        "text": "=User: {{ $json.body.user.name }}\nRole: {{ $json.body.user.role }}\nExperience: {{ $json.body.user.preferences.experience }}\nLanguage preference: {{ $json.body.user.preferences.language }}\nTopics: {{ $json.body.user.preferences.topics.join(', ') }}\n\nProject: {{ $json.body.project.name }}\nDescription: {{ $json.body.project.description }}\nStack: {{ $json.body.project.stack.language }} {{ $json.body.project.stack.python_version }}\nLibraries: {{ $json.body.project.stack.libraries.join(', ') }}\nGoals: {{ $json.body.project.goals.join(', ') }}\n\nPrevious conversation:\n{{ $json.db.historyText }}\n\nQuestion: {{ $json.body.message }}",
+        "options": {
+          "systemMessage": "You are a helpful assistant. Always respond in plain conversational text. Never respond with raw JSON or code unless explicitly asked. When the user asks for a project analysis or recommendations, use the Project Analyser tool.",
+          "maxIterations": 5
+        }
+      }
+    },
+    {
+      "id": "node-ollama",
+      "name": "Ollama Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [550, 500],
+      "parameters": {
+        "model": "qwen2.5:14b",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-tool",
+      "name": "Project Analyser",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 1,
+      "position": [750, 500],
+      "parameters": {
+        "name": "Project Analyser",
+        "description": "Runs a deep analysis on the user's project. Use this when the user asks for project analysis, recommendations, risks, or priority order for their goals.",
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "id"
+        },
+        "fields": {
+          "values": [
+            {
+              "name": "project_name",
+              "stringValue": "={{ $json.body.project.name }}"
+            },
+            {
+              "name": "language",
+              "stringValue": "={{ $json.body.project.stack.language }}"
+            },
+            {
+              "name": "libraries",
+              "stringValue": "={{ $json.body.project.stack.libraries.join(', ') }}"
+            },
+            {
+              "name": "goals",
+              "stringValue": "={{ $json.body.project.goals.join(', ') }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-write-db",
+      "name": "Write DB",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [850, 300],
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst dbPath = '/Users/rdo/n8n_playground/agent-db.json';\nconst body = $('Webhook').first().json.body;\nconst sessionId = body.sessionId;\nconst agentOutput = $input.first().json.output;\n\nconst db = JSON.parse(fs.readFileSync(dbPath, 'utf8'));\n\n// Upsert user\ndb.users[sessionId] = {\n  name: body.user.name,\n  role: body.user.role,\n  experience: body.user.preferences.experience,\n  language: body.user.preferences.language,\n  updated_at: new Date().toISOString()\n};\n\n// Upsert project\ndb.projects[sessionId] = {\n  name: body.project.name,\n  description: body.project.description,\n  language: body.project.stack.language,\n  python_version: body.project.stack.python_version,\n  libraries: body.project.stack.libraries.join(', '),\n  goals: body.project.goals.join(', '),\n  updated_at: new Date().toISOString()\n};\n\n// Append conversation\nif (!db.conversations[sessionId]) db.conversations[sessionId] = [];\ndb.conversations[sessionId].push({ role: 'user', message: body.message, timestamp: new Date().toISOString() });\ndb.conversations[sessionId].push({ role: 'assistant', message: agentOutput, timestamp: new Date().toISOString() });\n\nfs.writeFileSync(dbPath, JSON.stringify(db, null, 2));\n\nreturn [{ json: { response: agentOutput, sessionId } }];"
+      }
+    },
+    {
+      "id": "node-respond",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1050, 300],
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [{ "node": "Read DB", "type": "main", "index": 0 }]
+      ]
+    },
+    "Read DB": {
+      "main": [
+        [{ "node": "AI Agent", "type": "main", "index": 0 }]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [{ "node": "Write DB", "type": "main", "index": 0 }]
+      ]
+    },
+    "Write DB": {
+      "main": [
+        [{ "node": "Respond to Webhook", "type": "main", "index": 0 }]
+      ]
+    },
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        [{ "node": "AI Agent", "type": "ai_languageModel", "index": 0 }]
+      ]
+    },
+    "Project Analyser": {
+      "ai_tool": [
+        [{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "1"
+}
