@@ -98,7 +98,7 @@ n8n will be available at `http://localhost:5678`
 4. Note the workflow ID from the URL bar (e.g. `http://localhost:5678/workflow/abc123` → ID is `abc123`)
 5. Click **Publish** to activate it
 6. Import `workflows/webhook-ai-agent-db.workflow.json`
-7. Click the **Project Analyser** tool node and paste the sub-workflow ID into the **Workflow ID** field
+7. Click the **Project Analyzer** tool node and paste the sub-workflow ID into the **Workflow ID** field
 8. Click the **Ollama Chat Model** node and set the credential URL to `http://127.0.0.1:11434`
 9. Click **Publish** to activate it
 
